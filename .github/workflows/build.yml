@@ -42,6 +42,26 @@ jobs:
       - name: Show artifact
         run: ls -lh result/lib/
 
+  # Same release on ARM: the plugin brings its own aarch64 function hooks.
+  hyprland-0-57-2-aarch64:
+    name: Hyprland v0.57.2 (aarch64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: DeterminateSystems/nix-installer-action@main
+
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+
+      - name: Build gridoverview against Hyprland v0.57.2
+        run: |
+          nix build -L .#gridoverview \
+            --override-input hyprland "github:hyprwm/Hyprland/v0.57.2"
+
+      - name: Show artifact
+        run: ls -lh result/lib/
+
   # Early warning only — may fail until we pin/adapt.
   hyprland-main:
     name: Hyprland main (smoke)

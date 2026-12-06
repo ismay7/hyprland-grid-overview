@@ -72,7 +72,7 @@ hyprpm update
 hyprpm enable gridoverview
 ```
 
-Requires Hyprland **0.57.2+**. Lua config only. Load on startup with `hyprpm reload` from `hyprland.start`, then
+Requires Hyprland **0.57.2+**. Lua config only. Runs on x86_64 and aarch64 (ARM, e.g. Asahi Linux). Load on startup with `hyprpm reload` from `hyprland.start`, then
 **bind a toggle** — required; the plugin has no keybinds of its own:
 
 ```lua

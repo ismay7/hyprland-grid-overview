@@ -29,17 +29,18 @@ using namespace Hyprutils::String;
 #include "OverviewGesture.hpp"
 #include "OverviewOpen.hpp"
 #include "Window.hpp"
+#include "FunctionHook.hpp"
 
 // Methods
-static CFunctionHook* g_pScrollRenderWorkspaceHook = nullptr;
-static CFunctionHook* g_pScrollAddDamageHookA      = nullptr;
-static CFunctionHook* g_pScrollAddDamageHookB      = nullptr;
-static CFunctionHook* g_pScrollDamageSurfaceHook   = nullptr;
-static CFunctionHook* g_pScrollScheduleFrameHook   = nullptr;
-static CFunctionHook* g_pScrollSendFrameEventsHook = nullptr;
-static CFunctionHook* g_pScrollSurfaceFrameHook    = nullptr;
-static CFunctionHook* g_pScrollMoveMouseHook       = nullptr;
-static CFunctionHook* g_pScrollChangeWorkspaceHook = nullptr;
+static PluginHook::CHook* g_pScrollRenderWorkspaceHook = nullptr;
+static PluginHook::CHook* g_pScrollAddDamageHookA      = nullptr;
+static PluginHook::CHook* g_pScrollAddDamageHookB      = nullptr;
+static PluginHook::CHook* g_pScrollDamageSurfaceHook   = nullptr;
+static PluginHook::CHook* g_pScrollScheduleFrameHook   = nullptr;
+static PluginHook::CHook* g_pScrollSendFrameEventsHook = nullptr;
+static PluginHook::CHook* g_pScrollSurfaceFrameHook    = nullptr;
+static PluginHook::CHook* g_pScrollMoveMouseHook       = nullptr;
+static PluginHook::CHook* g_pScrollChangeWorkspaceHook = nullptr;
 typedef void (*origRenderWorkspace)(void*, Render::CRenderContext&, PHLMONITOR, PHLWORKSPACE, const Time::steady_tp&, const CBox&);
 typedef void (*origAddDamageA)(void*, const CBox&);
 typedef void (*origAddDamageB)(void*, const pixman_region32_t*);
@@ -492,7 +493,7 @@ static void reconcileNativeDragHook() {
         if (!g_pScrollMoveMouseHook && !g_scrollMoveMouseHookUnavailable) {
             const auto ADDRESS = findOptionalFn("moveMouse", "CLayoutManager::moveMouse(");
             if (ADDRESS)
-                g_pScrollMoveMouseHook = HyprlandAPI::createFunctionHook(SCROLLOVERVIEW_HANDLE, ADDRESS, rc<void*>(hkMoveMouse));
+                g_pScrollMoveMouseHook = PluginHook::create(SCROLLOVERVIEW_HANDLE, ADDRESS, rc<void*>(hkMoveMouse));
 
             if (!g_pScrollMoveMouseHook)
                 g_scrollMoveMouseHookUnavailable = true;
@@ -663,45 +664,45 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
     OverviewWindow::initDecorationRenderer();
 
-    g_pScrollRenderWorkspaceHook = HyprlandAPI::createFunctionHook(
+    g_pScrollRenderWorkspaceHook = PluginHook::create(
         SCROLLOVERVIEW_HANDLE,
         // Hook the monitor/geometry overload, not the workspace/scene-mode overload.
         findFnOrThrow("renderWorkspace", {"Render::IHyprRenderer::renderWorkspace(Render::CRenderContext&, Hyprutils::Memory::CSharedPointer<Monitor::CMonitor>,"}),
         rc<void*>(hkRenderWorkspace));
 
-    g_pScrollScheduleFrameHook = HyprlandAPI::createFunctionHook(
+    g_pScrollScheduleFrameHook = PluginHook::create(
         SCROLLOVERVIEW_HANDLE, 
         findFnOrThrow("_ZN7Monitor8CMonitor13scheduleFrameEN10Aquamarine7IOutput19scheduleFrameReasonE", {""}),
         rc<void*>(hkScheduleFrame));
 
-    g_pScrollDamageSurfaceHook = HyprlandAPI::createFunctionHook(
+    g_pScrollDamageSurfaceHook = PluginHook::create(
         SCROLLOVERVIEW_HANDLE,
         findFnOrThrow("damageSurface", {"CHyprRenderer::damageSurface(", "IHyprRenderer::damageSurface("}),
         rc<void*>(hkDamageSurface));
 
-    g_pScrollSendFrameEventsHook = HyprlandAPI::createFunctionHook(
+    g_pScrollSendFrameEventsHook = PluginHook::create(
         SCROLLOVERVIEW_HANDLE,
         findFnOrThrow("sendFrameEventsToWorkspace", {"CHyprRenderer::sendFrameEventsToWorkspace(", "IHyprRenderer::sendFrameEventsToWorkspace("}),
         rc<void*>(hkSendFrameEventsToWorkspace));
 
-    g_pScrollSurfaceFrameHook = HyprlandAPI::createFunctionHook(
+    g_pScrollSurfaceFrameHook = PluginHook::create(
         SCROLLOVERVIEW_HANDLE,
         findFnOrThrow("_ZN18CWLSurfaceResource5frameERKNSt6chrono10time_pointINS0_3_V212steady_clockENS0_8durationIlSt5ratioILl1ELl1000000000EEEEEE", {""}),
         rc<void*>(hkSurfaceFrame));
 
-    g_pScrollAddDamageHookB = HyprlandAPI::createFunctionHook(
+    g_pScrollAddDamageHookB = PluginHook::create(
         SCROLLOVERVIEW_HANDLE,
         findFnOrThrow("addDamageEPK15pixman_region32", {"CMonitor::addDamage"}),
         rc<void*>(hkAddDamageB));
 
-    g_pScrollAddDamageHookA = HyprlandAPI::createFunctionHook(
+    g_pScrollAddDamageHookA = PluginHook::create(
         SCROLLOVERVIEW_HANDLE,
         findFnOrThrow("_ZN7Monitor8CMonitor9addDamageERKN9Hyprutils4Math4CBoxE", {""}),
         rc<void*>(hkAddDamageA));
 
     // Keep this hook until plugin unload: finishing the last overview disables the
     // rendering hooks inside hkChangeWorkspace, which still needs its original function.
-    g_pScrollChangeWorkspaceHook = HyprlandAPI::createFunctionHook(
+    g_pScrollChangeWorkspaceHook = PluginHook::create(
         SCROLLOVERVIEW_HANDLE,
         findFnOrThrow("changeWorkspace", {"Config::Actions::changeWorkspace(Hyprutils::Memory::CSharedPointer<Workspace::CHLWorkspace>)"}),
         rc<void*>(hkChangeWorkspace));
@@ -750,6 +751,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
     clearScrollOverviews();
     disableScrollOverviewHooks();
     OverviewWindow::cleanupDecorationRenderer();
+    PluginHook::removeAll();
 
     if (g_pTrackpadGestures)
         g_pTrackpadGestures->clearGestures();

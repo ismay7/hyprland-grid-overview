@@ -1,4 +1,4 @@
-Requires **Hyprland 0.57.2** or newer. Config is **Lua only** (`hyprland.lua`).
+Requires **Hyprland 0.57.2** or newer. Config is **Lua only** (`hyprland.lua`). Runs on **x86_64** and **aarch64** (ARM, e.g. Asahi Linux).
 
 ## Using Hyprpm (recommended)
 

@@ -39,6 +39,7 @@
 #undef protected
 #undef private
 #include "Config.hpp"
+#include "FunctionHook.hpp"
 #include "OverviewPassElement.hpp"
 #include "OverviewRender.hpp"
 
@@ -52,7 +53,7 @@ using RectFn = void (*)(GLRenderer*, Render::CRenderContext&, const CBox&, const
 using TextureFn = void (*)(GLRenderer*, Render::CRenderContext&, SP<Render::ITexture>, const CBox&, TextureData);
 using ScissorFn = void (*)(GLRenderer*, Render::CRenderContext&, const CBox&, bool);
 
-CFunctionHook *rectHook = nullptr, *textureHook = nullptr, *scissorHook = nullptr;
+PluginHook::CHook *rectHook = nullptr, *textureHook = nullptr, *scissorHook = nullptr;
 
 struct SDecorationTransform {
     Render::CRenderContext* context;
@@ -955,8 +956,8 @@ static bool renderOverviewCustomDecorations(PHLMONITOR monitor, const PHLWINDOW&
 } // namespace
 
 void initDecorationRenderer() {
-    const auto install = [](CFunctionHook*& hook, const char* name, const char* signature, void* replacement) {
-        hook = HyprlandAPI::createFunctionHook(SCROLLOVERVIEW_HANDLE, findFnOrThrow(name, {signature}), replacement);
+    const auto install = [](PluginHook::CHook*& hook, const char* name, const char* signature, void* replacement) {
+        hook = PluginHook::create(SCROLLOVERVIEW_HANDLE, findFnOrThrow(name, {signature}), replacement);
         if (!hook || !hook->hook())
             throw std::runtime_error(std::string{"[gridoverview] Failed enabling decoration hook: "} + name);
     };
@@ -969,7 +970,7 @@ void initDecorationRenderer() {
 void cleanupDecorationRenderer() {
     for (auto hook : {&scissorHook, &textureHook, &rectHook}) {
         if (*hook)
-            HyprlandAPI::removeFunctionHook(SCROLLOVERVIEW_HANDLE, *hook);
+            PluginHook::remove(SCROLLOVERVIEW_HANDLE, *hook);
         *hook = nullptr;
     }
 }
