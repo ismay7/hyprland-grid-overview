@@ -6,7 +6,7 @@ authors = ["maxg", "yayuuu"]
 # right hash of this repo. No match → build default-branch HEAD (same as empty pins).
 # After each Hyprland release you dogfood: append ["<hl-tag-commit>", "<this-repo-commit-that-builds>"].
 commit_pins = [
-    ["11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947", "5a563bc205f4d508ffe574d2a2666674dd9f0266"], # 0.57.2
+    ["11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947", "c8eee705a715eb6ec04643a90d1639fdd47b0656"], # 0.57.2
 ]
 
 [gridoverview]
