@@ -128,42 +128,85 @@ for index, context in ipairs(contexts) do
     end
 end
 
--- A monitor without a workspace rule gets Hyprland's first free id (1), outside the grid. Give it the first
--- workspace of the next free row instead: a new context on that monitor. Rows pinned to a monitor in
--- contexts{} are kept for it.
+-- Keep every monitor inside the grid. Hyprland hands out ids of its own: 1 for a monitor without a workspace
+-- rule, the first free id when a config reload re-enables a monitor, whatever a `workspace` dispatch names.
+-- Whenever a monitor shows a regular workspace outside the grid, it goes back to the grid workspace it showed
+-- last, else to one it already has, else to the first workspace of the next free row (a new context on that
+-- monitor; rows pinned to another monitor in contexts{} are skipped). Windows already on the stray workspace
+-- come along. Special workspaces (scratchpads) are left alone.
 local function isGridWorkspace(id)
     return id ~= nil and id >= 11 and id <= gridRows * 10 + gridCols and id % 10 ~= 0
 end
 
-local function moveMonitorIntoGrid(monitor)
-    local active = monitor and monitor.active_workspace
-    if not monitor or not monitor.name or (active and isGridWorkspace(active.id)) then
-        return
-    end
+local lastGridWorkspace = {} -- monitor name -> grid workspace it showed last
 
+local function gridTargetFor(monitorName)
+    local last, lowest
     local usedRows = {}
     for _, ws in ipairs(hl.get_workspaces()) do
         if ws.id and not ws.special and isGridWorkspace(ws.id) then
             usedRows[math.floor(ws.id / 10)] = true
+            if ws.monitor and ws.monitor.name == monitorName then
+                if ws.id == lastGridWorkspace[monitorName] then last = ws.id end
+                if not lowest or ws.id < lowest then lowest = ws.id end
+            end
         end
+    end
+    if last or lowest then
+        return last or lowest
     end
     for row = 1, gridRows do
         local pinned = contexts[row] and contexts[row].monitor
-        if not usedRows[row] and (not pinned or pinned == "" or pinned == monitor.name) then
-            hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
-            hl.dispatch(hl.dsp.focus({ workspace = row * 10 + 1 }))
-            return
+        if not usedRows[row] and (not pinned or pinned == "" or pinned == monitorName) then
+            return row * 10 + 1
         end
     end
 end
 
-hl.on("monitor.added", moveMonitorIntoGrid)
--- monitors connected at login: Hyprland adds them before this config can listen
-hl.on("hyprland.start", function()
+local function moveMonitorIntoGrid(monitor)
+    if not monitor or not monitor.name then
+        return
+    end
+    local active = monitor.active_workspace
+    if active and active.special then
+        return
+    end
+    if active and isGridWorkspace(active.id) then
+        lastGridWorkspace[monitor.name] = active.id
+        return
+    end
+
+    local target = gridTargetFor(monitor.name)
+    if not target then
+        return
+    end
+    hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+    hl.dispatch(hl.dsp.focus({ workspace = target }))
+    if active and active.id then
+        for _, window in ipairs(hl.get_windows() or {}) do
+            if window.workspace and window.workspace.id == active.id and window.address then
+                local address = window.address:find("^address:") and window.address or "address:" .. window.address
+                hl.dispatch(hl.dsp.window.move({ workspace = target, window = address, silent = true }))
+            end
+        end
+    end
+end
+
+local function moveAllMonitorsIntoGrid()
     for _, monitor in ipairs(hl.get_monitors()) do
         moveMonitorIntoGrid(monitor)
     end
+end
+
+hl.on("workspace.active", function(workspace)
+    if workspace and not workspace.special and workspace.monitor then
+        moveMonitorIntoGrid(workspace.monitor)
+    end
 end)
+hl.on("monitor.added", moveMonitorIntoGrid)
+-- Hyprland adds monitors before this config can listen: at login, and on a config reload
+hl.on("hyprland.start", moveAllMonitorsIntoGrid)
+hl.on("config.reloaded", moveAllMonitorsIntoGrid)
 
 -- workspaces outside the grid (e.g. plain 1-10) count as context 1
 local function gridPos()
