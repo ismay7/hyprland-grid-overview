@@ -128,6 +128,43 @@ for index, context in ipairs(contexts) do
     end
 end
 
+-- A monitor without a workspace rule gets Hyprland's first free id (1), outside the grid. Give it the first
+-- workspace of the next free row instead: a new context on that monitor. Rows pinned to a monitor in
+-- contexts{} are kept for it.
+local function isGridWorkspace(id)
+    return id ~= nil and id >= 11 and id <= gridRows * 10 + gridCols and id % 10 ~= 0
+end
+
+local function moveMonitorIntoGrid(monitor)
+    local active = monitor and monitor.active_workspace
+    if not monitor or not monitor.name or (active and isGridWorkspace(active.id)) then
+        return
+    end
+
+    local usedRows = {}
+    for _, ws in ipairs(hl.get_workspaces()) do
+        if ws.id and not ws.special and isGridWorkspace(ws.id) then
+            usedRows[math.floor(ws.id / 10)] = true
+        end
+    end
+    for row = 1, gridRows do
+        local pinned = contexts[row] and contexts[row].monitor
+        if not usedRows[row] and (not pinned or pinned == "" or pinned == monitor.name) then
+            hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+            hl.dispatch(hl.dsp.focus({ workspace = row * 10 + 1 }))
+            return
+        end
+    end
+end
+
+hl.on("monitor.added", moveMonitorIntoGrid)
+-- monitors connected at login: Hyprland adds them before this config can listen
+hl.on("hyprland.start", function()
+    for _, monitor in ipairs(hl.get_monitors()) do
+        moveMonitorIntoGrid(monitor)
+    end
+end)
+
 -- workspaces outside the grid (e.g. plain 1-10) count as context 1
 local function gridPos()
     local ws = hl.get_active_workspace()
