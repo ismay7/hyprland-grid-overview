@@ -67,6 +67,7 @@ static bool                g_scrollMoveMouseHookUnavailable = false;
 static bool                g_scrollMoveMouseHookWarned      = false;
 static CHyprSignalListener g_configReloadHook;
 static CHyprSignalListener g_nativeDragMouseMoveHook;
+static CHyprSignalListener g_trackpadScrollBindHook;
 
 static void failNotif(const std::string& reason);
 static void warnNativeDragUnavailable();
@@ -562,6 +563,9 @@ static std::expected<void, std::string> applyOverviewGesture(size_t fingerCount,
     if (action == "overview")
         return g_pTrackpadGestures->addGesture(makeUnique<COverviewGesture>(), fingerCount, direction, modMask, deltaScale, disableInhibit);
 
+    if (action == "zoom")
+        return g_pTrackpadGestures->addGesture(makeUnique<COverviewZoomGesture>(), fingerCount, direction, modMask, deltaScale, disableInhibit);
+
     if (action == "unset")
         return g_pTrackpadGestures->removeGesture(fingerCount, direction, modMask, deltaScale, disableInhibit);
 
@@ -730,6 +734,15 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         }
     });
 
+    // SUPER (+ CTRL/SHIFT) + trackpad scrolling reaches the scroll binds, as with a wheel.
+    g_trackpadScrollBindHook = Event::bus()->m_events.input.mouse.axis.listen([](IPointer::SAxisEvent e, Event::SCallbackInfo& info) {
+        if (info.cancelled || g_unloading)
+            return;
+
+        if (translateTrackpadScrollToBind(e))
+            info.cancelled = true;
+    });
+
     ScrollOverview::Config::registerDispatcher("overview", ::onOverviewDispatcher);
     ScrollOverview::Config::registerDispatcher("navigate", ::onNavigateDispatcher);
     ScrollOverview::Config::registerDispatcher("window", ::onWindowDispatcher);
@@ -745,6 +758,7 @@ APICALL EXPORT void PLUGIN_EXIT() {
 
     g_unloading = true;
     g_nativeDragMouseMoveHook.reset();
+    g_trackpadScrollBindHook.reset();
     g_configReloadHook.reset();
     if (g_pScrollChangeWorkspaceHook)
         g_pScrollChangeWorkspaceHook->unhook();

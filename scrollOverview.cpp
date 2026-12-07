@@ -226,8 +226,9 @@ static bool isOverviewSubmapActive() {
     return Keybinds::mgr() && Keybinds::mgr()->currentSubmap() == OVERVIEW_SUBMAP;
 }
 
-static bool hasApplicableScrollKeybind(const IPointer::SAxisEvent& event) {
-    if (!Keybinds::mgr() || !g_pInputManager || event.source != WL_POINTER_AXIS_SOURCE_WHEEL || event.delta == 0.0)
+// Whether a mouse_up/mouse_down/mouse_left/mouse_right bind would fire for this scroll with the current modifiers.
+static bool hasScrollKeybindFor(const IPointer::SAxisEvent& event) {
+    if (!Keybinds::mgr() || !g_pInputManager || event.delta == 0.0)
         return false;
 
     std::string key;
@@ -245,6 +246,74 @@ static bool hasApplicableScrollKeybind(const IPointer::SAxisEvent& event) {
             (keybind->modifierMask() == MODS || keybind->hasFlag(Keybinds::BIND_FLAG_IGNORE_MODS)) &&
             (keybind->metadata().submap == SUBMAP || keybind->hasFlag(Keybinds::BIND_FLAG_SUBMAP_UNIVERSAL));
     });
+}
+
+static bool hasApplicableScrollKeybind(const IPointer::SAxisEvent& event) {
+    return event.source == WL_POINTER_AXIS_SOURCE_WHEEL && hasScrollKeybindFor(event);
+}
+
+// Finger travel on the trackpad that counts as one wheel notch (scroll binds, continuous zoom).
+static double trackpadNotchDistance() {
+    return std::max(1, ScrollOverview::Config::getValue<int>("plugin:gridoverview:trackpad_scroll_distance"));
+}
+
+namespace {
+struct STrackpadBindScroll {
+    double          accum    = 0.0;
+    wl_pointer_axis axis     = WL_POINTER_AXIS_VERTICAL_SCROLL;
+    Input::ModifierMask mods = Input::HL_MODIFIER_NONE;
+    uint32_t        lastMs   = 0;
+    bool            consumed = false; // this scroll sequence is being turned into binds
+};
+STrackpadBindScroll g_trackpadBindScroll;
+} // namespace
+
+bool translateTrackpadScrollToBind(const IPointer::SAxisEvent& event) {
+    auto& state = g_trackpadBindScroll;
+
+    if (event.source != WL_POINTER_AXIS_SOURCE_FINGER || !Keybinds::mgr() || !g_pInputManager)
+        return false;
+
+    // Fingers lifted: end the sequence. Swallow the stop only if its scroll never reached the client.
+    if (event.delta == 0.0) {
+        const bool CONSUMED = state.consumed;
+        state                = {};
+        return CONSUMED;
+    }
+
+    // Unmodified scrolling belongs to the clients; an open overview handles trackpad scrolling itself.
+    const auto MODS = g_pInputManager->getModsFromAllKBs();
+    if (MODS == Input::HL_MODIFIER_NONE || scrollOverviewAt(g_pInputManager->getMouseCoordsInternal()) || !hasScrollKeybindFor(event)) {
+        state = {};
+        return false;
+    }
+
+    const bool SAMESEQUENCE = state.consumed && state.axis == event.axis && state.mods == MODS && event.timeMs - state.lastMs < 250 &&
+        (state.accum == 0.0 || (state.accum > 0) == (event.delta > 0));
+    if (!SAMESEQUENCE)
+        state = STrackpadBindScroll{.axis = event.axis, .mods = MODS, .consumed = true};
+
+    state.lastMs = event.timeMs;
+    state.accum += event.delta;
+
+    const double NOTCH = trackpadNotchDistance();
+    if (std::abs(state.accum) < NOTCH)
+        return true;
+
+    const double DIRECTION = state.accum > 0 ? 1.0 : -1.0;
+    state.accum           = std::fmod(state.accum, NOTCH);
+
+    // Fire the bind as one wheel notch would. Deferred: a bind may open the overview, which subscribes to the
+    // axis event that is being emitted right now.
+    IPointer::SAxisEvent wheel = event;
+    wheel.source               = WL_POINTER_AXIS_SOURCE_WHEEL;
+    wheel.delta                = DIRECTION * 15.0;
+    wheel.deltaDiscrete        = sc<int32_t>(DIRECTION * 120);
+    g_pEventLoopManager->doLater([wheel] {
+        if (Keybinds::mgr())
+            Keybinds::mgr()->onAxisEvent(wheel, nullptr);
+    });
+    return true;
 }
 
 static bool scrollKeybindIsThrottled() {
@@ -1927,6 +1996,37 @@ CScrollOverview::CScrollOverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITO
             else
                 moveScrollingColumnSelection(e.delta > 0);
 
+            return;
+        }
+
+        // SUPER + CTRL + trackpad: continuous zoom, trackpad_scroll_distance of finger travel = one wheel notch
+        if (const auto MODS = g_pInputManager->getModsFromAllKBs(); (MODS & Input::HL_MODIFIER_META) && (MODS & Input::HL_MODIFIER_CTRL)) {
+            if (e.delta != 0.0)
+                zoomStep(sc<float>(e.delta / trackpadNotchDistance()));
+            return;
+        }
+
+        // grid: two fingers step through the grid like the wheel, one cell per trackpad_scroll_distance of
+        // finger travel; vertical = rows, horizontal = columns
+        if (grid) {
+            if (e.delta == 0.0) {
+                trackpadGridAccum = {};
+                return;
+            }
+
+            const bool COLUMNS = e.axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL;
+            double&    accum   = COLUMNS ? trackpadGridAccum.x : trackpadGridAccum.y;
+            if (accum != 0.0 && (accum > 0) != (e.delta > 0))
+                accum = 0.0;
+            accum += e.delta;
+
+            const double NOTCH = trackpadNotchDistance();
+            if (std::abs(accum) < NOTCH)
+                return;
+
+            const int STEP = accum > 0 ? 1 : -1;
+            accum          = std::fmod(accum, NOTCH);
+            moveGridViewport(COLUMNS ? STEP : 0, COLUMNS ? 0 : STEP);
             return;
         }
 
@@ -4889,6 +4989,10 @@ void CScrollOverview::applyGridFit() {
     damage();
 }
 
+void CScrollOverview::beginGestureOpen() {
+    zoomLevel = grid ? g_gridZoomLevel : 1.F;
+}
+
 void CScrollOverview::applyZoomLevel() {
     useViewSwitchAnimation(true);
     *scale      = targetOverviewScale();
@@ -4908,7 +5012,7 @@ void CScrollOverview::finishZoom() {
         g_gridZoomLevel = zoomLevel;
 }
 
-void CScrollOverview::zoomStep(int direction) {
+void CScrollOverview::zoomStep(float direction) {
     if (closing) {
         if (direction < 0)
             return;
@@ -7702,6 +7806,7 @@ void CScrollOverview::onSwipeEnd() {
         return;
     }
 
-    (*scale)    = targetOverviewScale();
-    m_isSwiping = false;
+    (*scale)      = targetOverviewScale();
+    (*viewOffset) = restingViewOffset();
+    m_isSwiping   = false;
 }

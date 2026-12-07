@@ -71,6 +71,7 @@ With the default `grid = true`, workspace `R*10+C` sits in row `R`, column `C`. 
 | empty_color_from_border | bool | use `general:col.active_border` with `empty_color`'s alpha | `false` |
 | zoom_step | float | continuous zoom levels per wheel notch (0 desktop → 1 centred → 2 whole grid) | `0.25` |
 | zoom_follow_mouse | bool | zooming in selects the workspace under the cursor | `true` |
+| trackpad_scroll_distance | number | trackpad: finger scroll distance that counts as one wheel notch (scroll binds, continuous zoom) | `40` |
 | window_icons | bool | app icon on a plate in the middle of every window | `true` |
 | window_chrome | bool | 2×3 action dock under focused/hovered window (float / maximize / fullscreen · group / pin / close; also on pin-rail icons) | `true` |
 | window_icon_size | int | icon size in layout px | `64` |
@@ -117,21 +118,30 @@ Mouse wheel in the overview steps along the grid axes (`SHIFT` or the horizontal
 
 ## Gestures
 
-Trackpad swipe to open/close the overview is inherited from the upstream plugin (`hl.plugin.gridoverview.gesture`). It is **not dogfooded** by the current maintainers (no suitable gesture hardware in daily use). Reports and PRs from people who can test it are welcome.
+`hl.plugin.gridoverview.gesture` registers trackpad gestures: `overview` opens/closes the overview with a swipe that follows the fingers, `zoom` zooms continuously like `SUPER + CTRL + scroll` (a 4-finger pinch keeps 2-finger pinch free for apps). Tested on an Apple trackpad (Asahi Linux).
 
 ```lua
 hl.plugin.gridoverview.gesture({ fingers = 3, direction = "vertical" })
 hl.plugin.gridoverview.gesture({ fingers = 4, direction = "vertical", mod = "SUPER", scale = 1.5 })
 hl.plugin.gridoverview.gesture({ fingers = 3, direction = "vertical", action = "unset" })
+hl.plugin.gridoverview.gesture({ fingers = 4, direction = "pinch", action = "zoom" })
 ```
 
 | field | type | description | default |
 | --- | --- | --- | --- |
 | fingers | number | finger count (2–9) | required |
 | direction | string | swipe direction (`up`, `down`, `left`, `right`, `vertical`, …) | required |
-| action | string | `overview` to register, `unset` to remove | `overview` |
+| action | string | `overview`: swipe opens / closes; `zoom`: continuous zoom like `SUPER + CTRL + scroll` (meant for `pinch`: pinch in zooms out to the grid, spread zooms back in, `gesture_distance` per zoom level); `unset` removes | `overview` |
 | mod | string | modifier held during the gesture | none |
 | scale | number | gesture delta scale, [0.1–10] | `1.0` |
 | disable_inhibit | bool | fire even when an app inhibits gestures | `false` |
+
+## Trackpad scrolling
+
+Hyprland fires scroll binds (`mouse_up`, `mouse_down`, …) for mouse wheels only. gridoverview turns two-finger
+scrolling with a modifier held into the same binds, so `SUPER + scroll`, `SUPER + SHIFT + scroll` and
+`SUPER + CTRL + scroll` (continuous zoom) work on a trackpad too. `trackpad_scroll_distance` sets how much finger
+travel counts as one wheel notch. Scrolling without a modifier, or with one that has no scroll bind, still goes to
+the app. Inside an open overview, two-finger scrolling moves through the workspaces 1:1.
 
 [Back to Configuration](Configuration.md)

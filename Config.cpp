@@ -458,6 +458,9 @@ static void defineConfigValues() {
     addValue(makeShared<CFloatValue>("plugin:gridoverview:zoom_step",
                                      "continuous zoom: zoom levels per wheel notch (1 = desktop -> centred view, 2 = whole grid)", 0.25F,
                                      SFloatValueOptions{.min = 0.01F, .max = 2.F}));
+    addValue(makeShared<CIntValue>("plugin:gridoverview:trackpad_scroll_distance",
+                                   "trackpad: finger scroll distance that counts as one wheel notch (scroll binds such as SUPER + scroll, continuous zoom)",
+                                   40, SIntValueOptions{.min = 1}));
     addValue(makeShared<CBoolValue>("plugin:gridoverview:zoom_follow_mouse",
                                     "continuous zoom: zooming in selects the workspace under the cursor and zooms towards it", true));
     addValue(makeShared<CBoolValue>("plugin:gridoverview:grid_all_contexts",

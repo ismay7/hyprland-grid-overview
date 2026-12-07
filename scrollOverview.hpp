@@ -62,7 +62,9 @@ class CScrollOverview : public IOverview {
     // grid mode: "fit" (whole grid), "center" (selected workspace centred) or "togglefit"; also affects the next opening
     static void  setGridViewMode(const std::string& mode);
     // one wheel notch of the continuous zoom: +1 zooms out (towards the whole grid), -1 zooms in (towards the desktop)
-    void         zoomStep(int direction);
+    void         zoomStep(float direction); // in wheel notches; fractions come from the trackpad
+    // A trackpad gesture opens to the last grid zoom; SUPER + CTRL zoom instead starts at the desktop (zoom level 0).
+    void         beginGestureOpen();
     bool         moveSelection(const std::string& direction) override;
     bool         windowDispatcherAction(const std::string& action) override;
 
@@ -572,6 +574,7 @@ class CScrollOverview : public IOverview {
     uint32_t                         lastScrollStepTimeMs = 0;      // event time of the last discrete scroll step, for scroll_event_delay throttling
 
     double                           trackpadScrollAccum          = 0.0;
+    Vector2D                         trackpadGridAccum;             // grid: finger travel towards the next column (x) / row (y)
     bool                             trackpadWorkspaceFollowing   = false;
     bool                             trackpadTapeFollowing        = false;
     bool                             trackpadGestureSettlePending = false;
@@ -592,3 +595,7 @@ class CScrollOverview : public IOverview {
     friend class CScrollOverviewPassElement;
     friend void removeOverview(IOverview* overview);
 };
+
+// Hyprland fires scroll binds (mouse_up/mouse_down/...) for wheels only. Turns modified trackpad scrolling outside an
+// overview into those binds, one per trackpad_scroll_distance of finger travel. Returns true if the event was used.
+bool translateTrackpadScrollToBind(const IPointer::SAxisEvent& event);
