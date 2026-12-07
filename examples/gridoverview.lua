@@ -4,7 +4,11 @@
 -- This file adds grid workspace keys, continuous zoom, and opt-in contexts on top of the plugin defaults.
 --
 -- Save as ~/.config/hypr/gridoverview.lua and add `require("gridoverview")` to hyprland.lua. Remove or
--- rebind your own workspace keys that clash with the ones below (mainMod + [1-9], mainMod + SHIFT + arrows, ...).
+-- rebind your own workspace keys that clash with the ones below (mainMod + [1-9], mainMod + SHIFT + arrows, ...),
+-- including the overview toggle from the install guide: this module binds mainMod + D itself, and two binds
+-- on one key toggle the overview open and shut again at once.
+-- With trackpadGestures on, also remove Hyprland's own 3-finger workspace gesture
+-- (hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" }) in generated configs).
 --
 -- A free grid of workspaces: workspace id = row * 10 + position (row 1 = 11..19, 2 = 21..29, ...).
 -- orientation "rows": the rows are rows, their workspaces side by side;
@@ -23,6 +27,9 @@
 -- mainMod + Tab / SHIFT + Tab      next/previous workspace of the current context, incl. the new empty one
 -- mainMod + scroll                 same as Tab; mainMod + SHIFT + scroll: next/previous context
 -- mainMod + D                      grid overview; mainMod + CTRL + scroll zooms into / out of it continuously
+--                                  (scroll binds work with a trackpad's two-finger scrolling too)
+-- trackpad, 3 fingers              neighbouring workspace in the grid, the content following the fingers
+-- trackpad, 4 fingers pinch        zoom: pinch in = out to the grid overview, spread = back to the desktop
 
 local settings = {
     mainMod     = "SUPER", -- change if your main modifier is not Super (e.g. "ALT")
@@ -33,6 +40,9 @@ local settings = {
     -- the grid is free: like a row gets an empty workspace past its last used one, the grid gets an empty row
     -- below the last used one, up to this many rows (1 = a single row, 9 at most)
     rows = 9,
+
+    -- trackpad gestures (3 fingers: grid neighbour, 4-finger pinch: overview zoom); false = leave gestures alone
+    trackpadGestures = true,
 
     -- opt-in: false = free grid (default). true = use contexts{} for wallpapers / optional monitors
     useContexts = false,
@@ -319,6 +329,26 @@ end
 hl.bind(mainMod .. " + D", overview("toggle"))
 hl.bind(mainMod .. " + CTRL + mouse_down", overview("zoomout"))
 hl.bind(mainMod .. " + CTRL + mouse_up",   overview("zoomin"))
+
+-- Trackpad gestures. 3 fingers: the neighbouring workspace in the grid, the content following the fingers
+-- (fingers left -> workspace to the right), on release; gridStep picks the matching slide and stops at the
+-- grid's edges, which Hyprland's own workspace gesture (id +-1) doesn't know about.
+-- 4-finger pinch: continuous zoom like mainMod + CTRL + scroll (2-finger pinch stays with the apps).
+if settings.trackpadGestures then
+    local function arrowStep(key)
+        for _, dir in ipairs(gridArrows) do
+            if dir[1] == key then return gridStep(dir[2], dir[3], false) end
+        end
+    end
+    hl.gesture({ fingers = 3, direction = "up",    action = arrowStep("down") })
+    hl.gesture({ fingers = 3, direction = "down",  action = arrowStep("up") })
+    hl.gesture({ fingers = 3, direction = "left",  action = arrowStep("right") })
+    hl.gesture({ fingers = 3, direction = "right", action = arrowStep("left") })
+
+    if hl.plugin and hl.plugin.gridoverview and hl.plugin.gridoverview.gesture then
+        hl.plugin.gridoverview.gesture({ fingers = 4, direction = "pinch", action = "zoom" })
+    end
+end
 
 -- plugin.gridoverview keys are unknown until the plugin is loaded and would abort the config
 if hl.plugin and hl.plugin.gridoverview then

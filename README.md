@@ -85,6 +85,8 @@ end)
 
 Until that bind exists, you cannot open the overview from the keyboard. After it does: free grid and the other defaults are on. Optional headstart for grid keys / zoom / contexts:
 [examples/gridoverview.lua](examples/gridoverview.lua) → `~/.config/hypr/gridoverview.lua` + `require("gridoverview")`.
+It binds `mainMod + D` itself, so drop the toggle bind above when you use it, and it adds trackpad gestures
+(3 fingers: grid neighbour, 4-finger pinch: zoom; replace Hyprland's own 3-finger workspace gesture).
 Details: [docs/wiki/Installation.md](docs/wiki/Installation.md).
 
 Manual build: `make all` → `gridoverview.so` (headers must match the running Hyprland).

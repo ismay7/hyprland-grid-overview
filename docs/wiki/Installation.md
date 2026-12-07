@@ -45,6 +45,10 @@ Requires **Hyprland 0.57.2** or newer. Config is **Lua only** (`hyprland.lua`). 
 
 For grid workspace keys (`R*10+C`), continuous zoom on the wheel, and opt-in contexts, copy [examples/gridoverview.lua](../../examples/gridoverview.lua) to `~/.config/hypr/gridoverview.lua` and `require("gridoverview")` from `hyprland.lua`. Set `settings.mainMod` if your main modifier is not Super. Contexts stay opt-in (`useContexts`, `context_labels`, …).
 
+The module binds `mainMod + D` itself: **remove the toggle bind from step 5**, or the two binds open and close the overview with one key press.
+
+**Trackpad:** with `settings.trackpadGestures` (on by default) three fingers move to the neighbouring workspace in the grid, in all four directions, and a four-finger pinch zooms the overview (pinch in to open, spread to go back to the desktop). Remove Hyprland's own three-finger workspace gesture from `hyprland.lua` (`hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })`, present in generated configs): it doesn't know the grid, and of two gestures on the same fingers only one fires. Two-finger scrolling with `mainMod` held triggers the scroll binds like a wheel.
+
 **Layout:** Grid Overview is designed for Hyprland's **Dwindle** layout. Edge-insert while dragging relies on Dwindle splits; other layouts are untested for that path.
 
 ## Building from source
